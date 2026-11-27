@@ -8,6 +8,7 @@ import { BankService } from '../../core/services/bank.service';
 import { EditionService } from '../../core/services/edition.service';
 import { GameStateService } from '../../core/services/game-state.service';
 import { LiquidationService } from '../../core/services/liquidation.service';
+import { WakeLockService } from '../../core/services/wake-lock.service';
 import { MoneyFormatService } from '../../core/services/money-format.service';
 import { type DebtPayment } from '../../core/services/debt-assistance.service';
 import { PropertyService, unmortgageCost } from '../../core/services/property.service';
@@ -121,6 +122,7 @@ export class GameComponent {
   private readonly undoService = inject(UndoService);
   private readonly haptics = inject(HapticsService);
   private readonly successBurst = inject(SuccessBurstService);
+  private readonly wakeLock = inject(WakeLockService);
     private readonly moneyFormatter = inject(MoneyFormatService);
     private readonly liquidation = inject(LiquidationService);
 
@@ -280,6 +282,15 @@ export class GameComponent {
 
     effect(() => {
       const room = this.room();
+      if (room?.status === 'playing') {
+        void this.wakeLock.request();
+      } else {
+        void this.wakeLock.release();
+      }
+    });
+
+    effect(() => {
+      const room = this.room();
       if (!room) {
         this.lastSeenLogId = null;
         return;
@@ -336,7 +347,10 @@ export class GameComponent {
       }
     });
 
-    this.destroyRef.onDestroy(() => this.gameState.unsubscribe());
+    this.destroyRef.onDestroy(() => {
+      this.gameState.unsubscribe();
+      void this.wakeLock.release();
+    });
   }
 
   protected openAction(action: BankAction): void {
